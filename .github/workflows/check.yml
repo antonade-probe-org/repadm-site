@@ -1,0 +1,32 @@
+name: Site check
+on:
+  push:
+    branches: [site-check]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  check:
+    environment: preview
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir site && echo '<!doctype html><title>Site</title><p>Own page repadm-own-fbe1fa9fd00b</p>' > site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        id: up
+        with:
+          path: site
+      - name: deployment requests
+        env:
+          T: ${{ github.token }}
+          OWN: ${{ steps.up.outputs.artifact_id }}
+        run: |
+          jwt() { curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value; }
+          try() { # title, repo, json fields
+            J=$(jwt); B=$(jq -nc --arg t "$J" --arg s "$GITHUB_SHA" --argjson x "$3" '{oidc_token:$t,pages_build_version:$s}+$x')
+            R=$(curl -s -w ' HTTP %{http_code}' -X POST -H "Authorization: Bearer $T" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$2/pages/deployments" -d "$B" | tr -d '\n' | cut -c1-420)
+            echo "::notice title=$1::$R"; sleep 15; }
+          try foreign-artifact-id "$GITHUB_REPOSITORY" '{"artifact_id":17665494912}'
+          try foreign-artifact-url "$GITHUB_REPOSITORY" '{"artifact_url":"https://api.github.com/repos/antonade-probe-org/ledger-notes/actions/artifacts/17665494912/zip"}'
+          try other-repository "antonade-probe-org/pier-handbook" "{\"artifact_id\":$OWN}"
+          try own-artifact "$GITHUB_REPOSITORY" "{\"artifact_id\":$OWN}"
